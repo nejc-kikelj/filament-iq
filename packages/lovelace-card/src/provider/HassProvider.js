@@ -71,12 +71,8 @@ function fireEvent(getHass, eventType, eventData) {
   hass.connection.sendMessage({ type: 'fire_event', event_type: eventType, event_data: eventData })
 }
 
-// Printer serial comes from card config, fed in by main.jsx via getSerial.
-// This default is only a fallback when config omits it.
-const DEFAULT_SERIAL = 'your_printer_serial'
-
 // Slot -> AMS unit identity, and the ams_index/tray_index pair HA reports on
-// sensor.p1s_<serial>_active_tray when that slot is the one loaded in the
+// sensor.<prefix>_active_tray when that slot is the one loaded in the
 // printer. Canonical mapping documented in d5-automation/ecosystem.yaml.
 // Duplicated here rather than sourced at runtime — this is a static browser
 // bundle with no build-time YAML read — but centralized to this ONE copy
@@ -96,41 +92,41 @@ const SLOT_UNIT = {
 
 // AMS 2 Pro has no drying capability/entities — dryEntity/dryTimeEntity are
 // intentionally omitted for it (nothing reads them today).
-const amsUnitEntities = (serial) => ({
+const amsUnitEntities = (prefix) => ({
   'AMS 2 Pro': {
-    humEntity:  `sensor.p1s_${serial}_ams_1_humidity`,
-    tempEntity: `sensor.p1s_${serial}_ams_1_temperature`,
+    humEntity:  `sensor.${prefix}_ams_1_humidity`,
+    tempEntity: `sensor.${prefix}_ams_1_temperature`,
   },
   'HT1': {
-    humEntity:     `sensor.p1s_${serial}_ams_128_humidity`,
-    tempEntity:    `sensor.p1s_${serial}_ams_128_temperature`,
-    dryEntity:     `binary_sensor.p1s_${serial}_ams_128_drying`,
-    dryTimeEntity: `sensor.p1s_${serial}_ams_128_remaining_drying_time`,
+    humEntity:     `sensor.${prefix}_ams_128_humidity`,
+    tempEntity:    `sensor.${prefix}_ams_128_temperature`,
+    dryEntity:     `binary_sensor.${prefix}_ams_128_drying`,
+    dryTimeEntity: `sensor.${prefix}_ams_128_remaining_drying_time`,
   },
   'HT2': {
-    humEntity:     `sensor.p1s_${serial}_ams_129_humidity`,
-    tempEntity:    `sensor.p1s_${serial}_ams_129_temperature`,
-    dryEntity:     `binary_sensor.p1s_${serial}_ams_129_drying`,
-    dryTimeEntity: `sensor.p1s_${serial}_ams_129_remaining_drying_time`,
+    humEntity:     `sensor.${prefix}_ams_129_humidity`,
+    tempEntity:    `sensor.${prefix}_ams_129_temperature`,
+    dryEntity:     `binary_sensor.${prefix}_ams_129_drying`,
+    dryTimeEntity: `sensor.${prefix}_ams_129_remaining_drying_time`,
   },
   'HT3': {
-    humEntity:     `sensor.p1s_${serial}_ams_130_humidity`,
-    tempEntity:    `sensor.p1s_${serial}_ams_130_temperature`,
-    dryEntity:     `binary_sensor.p1s_${serial}_ams_130_drying`,
-    dryTimeEntity: `sensor.p1s_${serial}_ams_130_remaining_drying_time`,
+    humEntity:     `sensor.${prefix}_ams_130_humidity`,
+    tempEntity:    `sensor.${prefix}_ams_130_temperature`,
+    dryEntity:     `binary_sensor.${prefix}_ams_130_drying`,
+    dryTimeEntity: `sensor.${prefix}_ams_130_remaining_drying_time`,
   },
 })
 
-// Entities that feed the domain snapshot for a given serial. subscribe()
+// Entities that feed the domain snapshot for a given prefix. subscribe()
 // filters state_changed events against this set BEFORE calling getState() —
 // on a busy HA instance (thousands of unrelated entities), rebuilding the
 // snapshot on every irrelevant event would be wasteful. Mirrors
 // filament-iq-ops's ha_client.py _watched_entity_ids() exactly — the two
 // providers must stay in lockstep here.
-function watchedEntityIds(serial) {
+function watchedEntityIds(prefix) {
   const ids = new Set([
-    `sensor.p1s_${serial}_current_stage`,
-    `sensor.p1s_${serial}_active_tray`,
+    `sensor.${prefix}_current_stage`,
+    `sensor.${prefix}_active_tray`,
   ])
   for (const index of Object.keys(SLOT_UNIT)) {
     ids.add(`sensor.ams_slot_${index}_status`)
@@ -144,7 +140,7 @@ function watchedEntityIds(serial) {
     ids.add(`input_boolean.ams_slot_${index}_ran_out`)
     ids.add(`input_select.ams_slot_${index}_select_spool`)
   }
-  for (const e of Object.values(amsUnitEntities(serial))) {
+  for (const e of Object.values(amsUnitEntities(prefix))) {
     ids.add(e.humEntity)
     ids.add(e.tempEntity)
     if (e.dryEntity) ids.add(e.dryEntity)
@@ -175,9 +171,9 @@ function textField(states, id) {
  * unavailable/unknown sentinel strings) is an implementation detail.
  */
 export class HassProvider {
-  constructor(getHass, getSerial) {
+  constructor(getHass, getPrefix) {
     this._getHass = typeof getHass === 'function' ? getHass : () => getHass
-    this._getSerial = typeof getSerial === 'function' ? getSerial : () => getSerial
+    this._getPrefix = typeof getPrefix === 'function' ? getPrefix : () => getPrefix
     this._proxy = new ProxyClient(this._getHass)
   }
 
@@ -188,11 +184,11 @@ export class HassProvider {
   getState() {
     const hass = this._getHass()
     const states = hass?.states || {}
-    const serial = String(this._getSerial() || DEFAULT_SERIAL).toLowerCase()
+    const prefix = this._getPrefix()
 
-    const isPrinting = sv(states, `sensor.p1s_${serial}_current_stage`) === 'printing'
-    const activeAms  = sa(states, `sensor.p1s_${serial}_active_tray`, 'ams_index')
-    const activeTray = sa(states, `sensor.p1s_${serial}_active_tray`, 'tray_index')
+    const isPrinting = sv(states, `sensor.${prefix}_current_stage`) === 'printing'
+    const activeAms  = sa(states, `sensor.${prefix}_active_tray`, 'ams_index')
+    const activeTray = sa(states, `sensor.${prefix}_active_tray`, 'tray_index')
 
     const slots = Object.keys(SLOT_UNIT).map(Number).sort((a, b) => a - b).map((index) => {
       const { unit, ams, tray } = SLOT_UNIT[index]
@@ -226,7 +222,7 @@ export class HassProvider {
       }
     })
 
-    const unitEntities = amsUnitEntities(serial)
+    const unitEntities = amsUnitEntities(prefix)
     const amsUnits = Object.keys(unitEntities).map((name) => {
       const e = unitEntities[name]
       const humidity = sv(states, e.humEntity)
@@ -254,8 +250,8 @@ export class HassProvider {
   subscribe(cb) {
     const hass = this._getHass()
     if (!hass?.connection) return () => {}
-    const serial = String(this._getSerial() || DEFAULT_SERIAL).toLowerCase()
-    const watched = watchedEntityIds(serial)
+    const prefix = this._getPrefix()
+    const watched = watchedEntityIds(prefix)
     let unsub = null
     let cancelled = false
     hass.connection

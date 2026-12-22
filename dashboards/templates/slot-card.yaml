@@ -5,7 +5,7 @@
                   entity: sensor.ams_slot_SLOT_NUM_status
                   primary: >-
                     {% set ams_ok =
-                    states('sensor.p1s_your_printer_serial_AMS_SENSOR_PREFIXhumidity') not in
+                    states('sensor.YOUR_PRINTER_PREFIX_AMS_SENSOR_PREFIXhumidity') not in
                     ['unavailable', 'unknown', ''] %} {% set status =
                     states('sensor.ams_slot_SLOT_NUM_status') %} {% set r =
                     states('input_text.ams_slot_SLOT_NUM_unbound_reason') %} {% if not
@@ -23,7 +23,7 @@
                     states('sensor.ams_slot_SLOT_NUM_material') }} {% endif %}
                   secondary: >-
                     {% set ams_ok =
-                    states('sensor.p1s_your_printer_serial_AMS_SENSOR_PREFIXhumidity') not in
+                    states('sensor.YOUR_PRINTER_PREFIX_AMS_SENSOR_PREFIXhumidity') not in
                     ['unavailable', 'unknown', ''] %} {% set status =
                     states('sensor.ams_slot_SLOT_NUM_status') %} {% set r =
                     states('input_text.ams_slot_SLOT_NUM_unbound_reason') %} {% if not
@@ -53,7 +53,7 @@
                     %}ICON_FILLED {% endif %}
                   icon_color: >-
                     {% set ams_ok =
-                    states('sensor.p1s_your_printer_serial_AMS_SENSOR_PREFIXhumidity') not in
+                    states('sensor.YOUR_PRINTER_PREFIX_AMS_SENSOR_PREFIXhumidity') not in
                     ['unavailable', 'unknown', ''] %} {% set status =
                     states('sensor.ams_slot_SLOT_NUM_status') %} {% set r =
                     states('input_text.ams_slot_SLOT_NUM_unbound_reason') %} {% if not
@@ -66,22 +66,22 @@
                     {% endif %}
                   badge_icon: >-
                     {% set printing =
-                    states('sensor.p1s_your_printer_serial_current_stage') ==
+                    states('sensor.YOUR_PRINTER_PREFIX_current_stage') ==
                     'printing' %} {% set active_ams =
-                    state_attr('sensor.p1s_your_printer_serial_active_tray',
+                    state_attr('sensor.YOUR_PRINTER_PREFIX_active_tray',
                     'ams_index') %} {% set active_tray =
-                    state_attr('sensor.p1s_your_printer_serial_active_tray',
+                    state_attr('sensor.YOUR_PRINTER_PREFIX_active_tray',
                     'tray_index') %} {% set is_active = printing and active_ams
                     == 0 and active_tray == 0 %} {% set status =
                     states('sensor.ams_slot_SLOT_NUM_status') %} {% if is_active and
                     status == 'ok' %}mdi:printer-3d-nozzle{% else %}{% endif %}
                   badge_color: >-
                     {% set printing =
-                    states('sensor.p1s_your_printer_serial_current_stage') ==
+                    states('sensor.YOUR_PRINTER_PREFIX_current_stage') ==
                     'printing' %} {% set active_ams =
-                    state_attr('sensor.p1s_your_printer_serial_active_tray',
+                    state_attr('sensor.YOUR_PRINTER_PREFIX_active_tray',
                     'ams_index') %} {% set active_tray =
-                    state_attr('sensor.p1s_your_printer_serial_active_tray',
+                    state_attr('sensor.YOUR_PRINTER_PREFIX_active_tray',
                     'tray_index') %} {% set is_active = printing and active_ams
                     == 0 and active_tray == 0 %} {% set status =
                     states('sensor.ams_slot_SLOT_NUM_status') %} {% if is_active and
@@ -166,9 +166,9 @@
                         background: transparent !important;
                         {% set status = states('sensor.ams_slot_SLOT_NUM_status') %}
                         {% set r = states('input_text.ams_slot_SLOT_NUM_unbound_reason') %}
-                        {% set active_ams = state_attr('sensor.p1s_your_printer_serial_active_tray', 'ams_index') %}
-                        {% set active_tray = state_attr('sensor.p1s_your_printer_serial_active_tray', 'tray_index') %}
-                        {% set printing = states('sensor.p1s_your_printer_serial_current_stage') == 'printing' %}
+                        {% set active_ams = state_attr('sensor.YOUR_PRINTER_PREFIX_active_tray', 'ams_index') %}
+                        {% set active_tray = state_attr('sensor.YOUR_PRINTER_PREFIX_active_tray', 'tray_index') %}
+                        {% set printing = states('sensor.YOUR_PRINTER_PREFIX_current_stage') == 'printing' %}
                         {% set is_active = printing and active_ams == AMS_INDEX_NUM and active_tray == TRAY_INDEX %}
                         {% set hex = states('sensor.ams_slot_SLOT_NUM_color_hex') %}
                         {% set safe_hex = hex if hex not in ['unknown', 'unavailable', ''] else '3b9fd8' %}
@@ -190,9 +190,9 @@
                       .primary {
                         {% set status = states('sensor.ams_slot_SLOT_NUM_status') %}
                         {% set r = states('input_text.ams_slot_SLOT_NUM_unbound_reason') %}
-                        {% set active_ams = state_attr('sensor.p1s_your_printer_serial_active_tray', 'ams_index') %}
-                        {% set active_tray = state_attr('sensor.p1s_your_printer_serial_active_tray', 'tray_index') %}
-                        {% set printing = states('sensor.p1s_your_printer_serial_current_stage') == 'printing' %}
+                        {% set active_ams = state_attr('sensor.YOUR_PRINTER_PREFIX_active_tray', 'ams_index') %}
+                        {% set active_tray = state_attr('sensor.YOUR_PRINTER_PREFIX_active_tray', 'tray_index') %}
+                        {% set printing = states('sensor.YOUR_PRINTER_PREFIX_current_stage') == 'printing' %}
                         {% set is_active = printing and active_ams == AMS_INDEX_NUM and active_tray == TRAY_INDEX %}
                         {% set hex = states('sensor.ams_slot_SLOT_NUM_color_hex') %}
                         {% set safe_hex = hex if hex not in ['unknown', 'unavailable', ''] else '3b9fd8' %}

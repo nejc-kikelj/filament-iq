@@ -10,11 +10,8 @@
 import { render, h } from 'preact'
 import { FilamentIQCard } from './FilamentIQCard'
 import { HassProvider } from './provider/HassProvider'
+import { printerPrefix } from './printer'
 import cardCSS from './styles/card.css?inline'
-
-// Printer serial comes from card config (`printer_serial`). This default is
-// only a fallback when config omits it (e.g. card embedded with empty config).
-const DEFAULT_SERIAL = 'your_printer_serial'
 
 class FilamentIQManagerElement extends HTMLElement {
   constructor() {
@@ -23,15 +20,11 @@ class FilamentIQManagerElement extends HTMLElement {
     this._config = {}
     this._rendered = false
     this._navIntent = null
-    this._provider = new HassProvider(() => this._hass, () => this._serial())
+    this._provider = new HassProvider(() => this._hass, () => printerPrefix(this._config))
   }
 
   setConfig(config) {
     this._config = config || {}
-  }
-
-  _serial() {
-    return String(this._config?.printer_serial || DEFAULT_SERIAL).toLowerCase()
   }
 
   set hass(hass) {

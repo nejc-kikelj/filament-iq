@@ -114,7 +114,7 @@ Run the interactive setup script:
 ./scripts/setup-dashboard.sh
 ```
 
-It will ask for your printer serial and AMS configuration (type, index, name per unit). It generates a `filament-iq-dashboard.yaml` file ready to use.
+It will ask for your printer entity prefix, an optional power switch and AMS configuration (type, index, name per unit). It generates a `filament-iq-dashboard.yaml` file ready to use.
 
 Copy the generated file to your HA config directory and add to `configuration.yaml`:
 
@@ -130,18 +130,29 @@ lovelace:
 
 Restart Home Assistant.
 
+## Printer dashboard card options
+
+| Option | Purpose |
+|--------|---------|
+| `printer_serial` | P1S installs: entities are `p1s_<serial>_*` |
+| `printer_prefix` | Any other printer: the `<prefix>` in `sensor.<prefix>_print_status` |
+| `power_switch`, `purifier_fan`, `bento_switch` | Optional buttons, hidden when unset |
+| `overview_camera`, `nozzle_camera` | Optional extra cameras (`webrtc-camera`), hidden when unset |
+
+These options cover the dashboard card and helpers only; the AppDaemon apps have their own settings.
+
 ## AMS Configuration
 
 The setup script supports any combination of AMS units. Common configurations:
 
 | Unit | Slots | HA sensor prefix | ams_index |
 |------|-------|------------------|-----------|
-| AMS Pro/Lite (first) | 1-4 | `ams_0_` | 0 |
-| AMS Pro/Lite (second) | 5-8 | `ams_1_` | 1 |
+| AMS Pro/Lite (first) | 1-4 | `ams_1_` | 0 |
+| AMS Pro/Lite (second) | 5-8 | `ams_2_` | 1 |
 | AMS HT (first) | varies | `ams_128_` | 128 |
 | AMS HT (second) | varies | `ams_129_` | 129 |
 
-Find your AMS indices in HA: **Developer Tools > States** and search for `ams_`. The number in `sensor.p1s_XXXXX_ams_NUMBER_humidity` is your AMS index.
+Find your AMS indices in HA: **Developer Tools > States** and search for `ams_`. In `sensor.<prefix>_ams_NUMBER_humidity`, the AMS index is NUMBER - 1 for Pro/Lite and NUMBER for HT units.
 
 ## Using the card
 

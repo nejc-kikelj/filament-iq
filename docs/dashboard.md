@@ -9,7 +9,7 @@ HA dashboards in storage mode cannot be deployed via file copy. Use one of:
 1. **Import via UI:** Settings → Dashboards → Add Dashboard → set to YAML mode → paste contents
 2. **Raw editor:** Settings → Dashboards → (existing dashboard) → three-dot menu → Raw configuration editor → paste as a view
 
-After importing, replace all occurrences of `YOUR_PRINTER_SERIAL` with your Bambu printer's device serial (e.g. `01p00a1b2c3d4e5f`).
+After importing, replace all occurrences of `YOUR_PRINTER_PREFIX` with your printer's entity prefix (the `<prefix>` in `sensor.<prefix>_print_status`, e.g. `p1s_01p00a1b2c3d4e5f`) and `YOUR_POWER_SWITCH` with your printer's smart plug, or delete the block between the `power-switch` comments.
 
 ## Required Custom Cards
 

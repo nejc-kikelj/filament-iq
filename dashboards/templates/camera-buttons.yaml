@@ -7,7 +7,7 @@
             camera_view: live
             fit_mode: cover
             type: picture-entity
-            entity: camera.p1s_your_printer_serial_camera
+            entity: camera.YOUR_PRINTER_PREFIX_camera
             card_mod:
               style: |
                 background: #2c2c2e !important;

@@ -1,9 +1,9 @@
+import { printerPrefix, fanReading } from './printer'
 import { h, Component } from 'preact'
 import { useState } from 'preact/hooks'
 
-// Printer serial comes from card config (`printer_serial`). This default is
-// only a fallback when config omits it.
-const DEFAULT_SERIAL = 'your_printer_serial'
+// Optional config for your own hardware: power_switch, purifier_fan,
+// bento_switch, overview_camera, nozzle_camera. Unset ones are hidden.
 
 
 // ── MDI SVG paths — inline, no external dependency ──────────
@@ -64,20 +64,19 @@ function SegBar({ active, onSwitch }) {
 }
 
 // ── Printer segment ──────────────────────────────────────────
-function PrinterSegment({ getHass, printer_serial }) {
+function PrinterSegment({ getHass, prefix, config }) {
   const hass = getHass()
   const sv = id => hass?.states?.[id]?.state ?? '—'
   const sa = (id, attr) => hass?.states?.[id]?.attributes?.[attr]
-  const serial = String(printer_serial || DEFAULT_SERIAL).toLowerCase()
 
-  const status     = sv('sensor.p1s_' + serial + '_print_status')
-  const progress   = parseFloat(sv('sensor.p1s_' + serial + '_print_progress')) || 0
-  const remaining  = parseFloat(sv('sensor.p1s_' + serial + '_remaining_time')) || 0
-  const curLayer   = sv('sensor.p1s_' + serial + '_current_layer')
-  const totalLayer = sv('sensor.p1s_' + serial + '_total_layer_count')
-  const taskName   = sv('sensor.p1s_' + serial + '_task_name')
-  const stage      = sv('sensor.p1s_' + serial + '_current_stage')
-  const imgUrl     = sa('image.p1s_' + serial + '_cover_image', 'entity_picture')
+  const status     = sv('sensor.' + prefix + '_print_status')
+  const progress   = parseFloat(sv('sensor.' + prefix + '_print_progress')) || 0
+  const remaining  = parseFloat(sv('sensor.' + prefix + '_remaining_time')) || 0
+  const curLayer   = sv('sensor.' + prefix + '_current_layer')
+  const totalLayer = sv('sensor.' + prefix + '_total_layer_count')
+  const taskName   = sv('sensor.' + prefix + '_task_name')
+  const stage      = sv('sensor.' + prefix + '_current_stage')
+  const imgUrl     = sa('image.' + prefix + '_cover_image', 'entity_picture')
 
   const isPrinting  = status === 'running'
   const isPaused    = status === 'pause'
@@ -88,7 +87,7 @@ function PrinterSegment({ getHass, printer_serial }) {
   const isIdleClean = !isActive && !isFinished
 
   // Total elapsed time — used in FINISHED chip
-  const startTimeState = hass?.states?.['sensor.p1s_' + serial + '_start_time']?.state || ''
+  const startTimeState = hass?.states?.['sensor.' + prefix + '_start_time']?.state || ''
   const elapsedMin     = startTimeState ? Math.round((Date.now() - new Date(startTimeState).getTime()) / 60000) : 0
   const elH            = Math.floor(elapsedMin / 60)
   const elM            = elapsedMin % 60
@@ -105,8 +104,8 @@ function PrinterSegment({ getHass, printer_serial }) {
   const remM   = Math.round((remaining - remH) * 60)
   const remStr = remH > 0 ? `${remH}h ${remM}m` : `${remM}m`
 
-  const activeTrayAmsIdx = sa('sensor.p1s_' + serial + '_active_tray', 'ams_index')
-  const activeTrayIdx    = sa('sensor.p1s_' + serial + '_active_tray', 'tray_index')
+  const activeTrayAmsIdx = sa('sensor.' + prefix + '_active_tray', 'ams_index')
+  const activeTrayIdx    = sa('sensor.' + prefix + '_active_tray', 'tray_index')
   const activeSlot       = parseInt(Object.entries(SLOT_AMS).find(
     ([, v]) => v.ams === activeTrayAmsIdx && v.tray === activeTrayIdx
   )?.[0] ?? 2)
@@ -121,36 +120,34 @@ function PrinterSegment({ getHass, printer_serial }) {
   const spoolId      = sv(`input_text.ams_slot_${activeSlot}_spool_id`)
   const activeName   = sv(`sensor.ams_slot_${activeSlot}_name`)
 
-  const nozzle     = Math.round(parseFloat(sv('sensor.p1s_' + serial + '_nozzle_temperature')) || 0)
-  const nozzleTgt  = Math.round(parseFloat(sv('sensor.p1s_' + serial + '_nozzle_target_temperature')) || 0)
-  const bed        = Math.round(parseFloat(sv('sensor.p1s_' + serial + '_bed_temperature')) || 0)
-  const bedTgt     = Math.round(parseFloat(sv('sensor.p1s_' + serial + '_bed_target_temperature')) || 0)
-  const chamberPct = sa('fan.p1s_' + serial + '_chamber_fan', 'percentage') ?? 0
-  const chamberOn  = sv('fan.p1s_' + serial + '_chamber_fan') === 'on'
-  const coolingPct = sa('fan.p1s_' + serial + '_cooling_fan', 'percentage') ?? 0
-  const coolingOn  = sv('fan.p1s_' + serial + '_cooling_fan') === 'on'
-  const rssi       = parseInt(sv('sensor.p1s_' + serial + '_wi_fi_signal')) || 0
+  const nozzle     = Math.round(parseFloat(sv('sensor.' + prefix + '_nozzle_temperature')) || 0)
+  const nozzleTgt  = Math.round(parseFloat(sv('sensor.' + prefix + '_nozzle_target_temperature')) || 0)
+  const bed        = Math.round(parseFloat(sv('sensor.' + prefix + '_bed_temperature')) || 0)
+  const bedTgt     = Math.round(parseFloat(sv('sensor.' + prefix + '_bed_target_temperature')) || 0)
+  const chamber    = fanReading(hass?.states, prefix, 'chamber')
+  const cooling    = fanReading(hass?.states, prefix, 'cooling')
+  const rssi       = parseInt(sv('sensor.' + prefix + '_wi_fi_signal')) || 0
   const wifiLabel  = rssi >= -50 ? 'Excellent' : rssi >= -60 ? 'Good' : rssi >= -70 ? 'Fair' : rssi >= -80 ? 'Weak' : 'Poor'
   const wifiColor  = rssi >= -60 ? '#4caf50' : rssi >= -70 ? '#ff9800' : '#f44336'
-  const hours      = Math.round(parseFloat(sv('sensor.p1s_' + serial + '_total_usage')) || 0)
+  const hours      = Math.round(parseFloat(sv('sensor.' + prefix + '_total_usage')) || 0)
 
-  const printerOn  = sv('switch.officeoutlet01_3dprinter') === 'on'
-  const lightOn    = sv('light.p1s_' + serial + '_chamber_light') === 'on'
-  const purifierOn = sv('fan.office_air_purifier') !== 'off'
-  const bentoOn    = sv('switch.officeoutlet_02') === 'on'
+  const printerOn  = sv(config.power_switch) === 'on'
+  const lightOn    = sv('light.' + prefix + '_chamber_light') === 'on'
+  const purifierOn = sv(config.purifier_fan) === 'on'
+  const bentoOn    = sv(config.bento_switch) === 'on'
 
   const call = (domain, service, data) => getHass()?.callService(domain, service, data)
 
   const togglePrinter = () => {
     if (window.confirm('Toggle printer power?'))
-      call('switch', 'toggle', { entity_id: 'switch.officeoutlet01_3dprinter' })
+      call('switch', 'toggle', { entity_id: config.power_switch })
   }
 
   const vitals = [
     { label: 'Nozzle',  value: `${nozzle}° / ${nozzleTgt}°`,       color: nozzleTgt > 0 ? '#e8784a' : '#555', icon: ICONS.nozzle },
     { label: 'Bed',     value: `${bed}° / ${bedTgt}°`,              color: bedTgt > 0    ? '#e8784a' : '#555', icon: ICONS.nozzle },
-    { label: 'Chamber', value: chamberOn ? `${chamberPct}%` : 'Off', color: chamberOn ? '#6aabda' : '#444',   icon: ICONS.fan },
-    { label: 'Cooling', value: coolingOn ? `${coolingPct}%` : 'Off', color: coolingOn ? '#6aabda' : '#444',   icon: ICONS.fan },
+    { label: 'Chamber', value: chamber.on ? `${chamber.pct}%` : 'Off', color: chamber.on ? '#6aabda' : '#444',   icon: ICONS.fan },
+    { label: 'Cooling', value: cooling.on ? `${cooling.pct}%` : 'Off', color: cooling.on ? '#6aabda' : '#444',   icon: ICONS.fan },
     { label: 'WiFi',    value: wifiLabel,                            color: wifiColor,                         icon: ICONS.wifi },
     { label: 'Hours',   value: `${hours}h`,                         color: '#aaa',                            icon: ICONS.clock },
   ]
@@ -159,11 +156,11 @@ function PrinterSegment({ getHass, printer_serial }) {
   const mwUrl = mwUrlRaw && mwUrlRaw !== 'unknown' ? mwUrlRaw : null
 
   const controls = [
-    { label: 'Power',    on: printerOn,  onClick: togglePrinter,                                                                              icon: ICONS.refresh },
-    { label: 'Light',    on: lightOn,    onClick: () => call('light',  'toggle', { entity_id: 'light.p1s_' + serial + '_chamber_light' }),    icon: ICONS.layers },
-    { label: 'Purifier', on: purifierOn, onClick: () => call('fan',    'toggle', { entity_id: 'fan.office_air_purifier' }),                    icon: ICONS.fan },
-    { label: 'Bento',    on: bentoOn,    onClick: () => call('switch', 'toggle', { entity_id: 'switch.officeoutlet_02' }),                     icon: ICONS.link },
-  ]
+    config.power_switch && { label: 'Power',    on: printerOn,  onClick: togglePrinter,                                                                              icon: ICONS.refresh },
+    { label: 'Light',    on: lightOn,    onClick: () => call('light',  'toggle', { entity_id: 'light.' + prefix + '_chamber_light' }),    icon: ICONS.layers },
+    config.purifier_fan && { label: 'Purifier', on: purifierOn, onClick: () => call('fan',    'toggle', { entity_id: config.purifier_fan }),                    icon: ICONS.fan },
+    config.bento_switch && { label: 'Bento',    on: bentoOn,    onClick: () => call('switch', 'toggle', { entity_id: config.bento_switch }),                     icon: ICONS.link },
+  ].filter(Boolean)
 
   return h('div', null,
 
@@ -296,39 +293,39 @@ function PrinterSegment({ getHass, printer_serial }) {
 }
 
 // ── Slots segment ────────────────────────────────────────────
-// Built at render time from the configured serial rather than at module load,
+// Built at render time from the configured prefix rather than at module load,
 // so the entity ids always track the active printer.
-const amsUnits = (serial) => [
+const amsUnits = (prefix) => [
   {
     name: 'AMS 2 Pro',
-    humEntity:     'sensor.p1s_' + serial + '_ams_1_humidity',
-    tempEntity:    'sensor.p1s_' + serial + '_ams_1_temperature',
-    dryEntity:     'binary_sensor.p1s_' + serial + '_ams_1_drying',
-    dryTimeEntity: 'sensor.p1s_' + serial + '_ams_1_remaining_drying_time',
+    humEntity:     'sensor.' + prefix + '_ams_1_humidity',
+    tempEntity:    'sensor.' + prefix + '_ams_1_temperature',
+    dryEntity:     'binary_sensor.' + prefix + '_ams_1_drying',
+    dryTimeEntity: 'sensor.' + prefix + '_ams_1_remaining_drying_time',
     slots: [1, 2, 3, 4],
   },
   {
     name: 'AMS HT 1',
-    humEntity:     'sensor.p1s_' + serial + '_ams_128_humidity',
-    tempEntity:    'sensor.p1s_' + serial + '_ams_128_temperature',
-    dryEntity:     'binary_sensor.p1s_' + serial + '_ams_128_drying',
-    dryTimeEntity: 'sensor.p1s_' + serial + '_ams_128_remaining_drying_time',
+    humEntity:     'sensor.' + prefix + '_ams_128_humidity',
+    tempEntity:    'sensor.' + prefix + '_ams_128_temperature',
+    dryEntity:     'binary_sensor.' + prefix + '_ams_128_drying',
+    dryTimeEntity: 'sensor.' + prefix + '_ams_128_remaining_drying_time',
     slots: [5],
   },
   {
     name: 'AMS HT 2',
-    humEntity:     'sensor.p1s_' + serial + '_ams_129_humidity',
-    tempEntity:    'sensor.p1s_' + serial + '_ams_129_temperature',
-    dryEntity:     'binary_sensor.p1s_' + serial + '_ams_129_drying',
-    dryTimeEntity: 'sensor.p1s_' + serial + '_ams_129_remaining_drying_time',
+    humEntity:     'sensor.' + prefix + '_ams_129_humidity',
+    tempEntity:    'sensor.' + prefix + '_ams_129_temperature',
+    dryEntity:     'binary_sensor.' + prefix + '_ams_129_drying',
+    dryTimeEntity: 'sensor.' + prefix + '_ams_129_remaining_drying_time',
     slots: [6],
   },
   {
     name: 'AMS HT 3',
-    humEntity:     'sensor.p1s_' + serial + '_ams_130_humidity',
-    tempEntity:    'sensor.p1s_' + serial + '_ams_130_temperature',
-    dryEntity:     'binary_sensor.p1s_' + serial + '_ams_130_drying',
-    dryTimeEntity: 'sensor.p1s_' + serial + '_ams_130_remaining_drying_time',
+    humEntity:     'sensor.' + prefix + '_ams_130_humidity',
+    tempEntity:    'sensor.' + prefix + '_ams_130_temperature',
+    dryEntity:     'binary_sensor.' + prefix + '_ams_130_drying',
+    dryTimeEntity: 'sensor.' + prefix + '_ams_130_remaining_drying_time',
     slots: [7],
     external: true,
   },
@@ -363,16 +360,15 @@ const primaryLabel = d => {
   return `${d.vendor} · ${d.material}`
 }
 
-function SlotsSegment({ getHass, onPopup, printer_serial }) {
+function SlotsSegment({ getHass, onPopup, prefix }) {
   const hass = getHass()
   const sv = id => hass?.states?.[id]?.state ?? '—'
   const sa = (id, attr) => hass?.states?.[id]?.attributes?.[attr]
-  const serial = String(printer_serial || DEFAULT_SERIAL).toLowerCase()
-  const AMS_UNITS = amsUnits(serial)
+    const AMS_UNITS = amsUnits(prefix).filter(u => hass?.states?.[u.humEntity])
 
-  const activeAms  = sa('sensor.p1s_' + serial + '_active_tray', 'ams_index')
-  const activeTray = sa('sensor.p1s_' + serial + '_active_tray', 'tray_index')
-  const isPrinting = sv('sensor.p1s_' + serial + '_current_stage') === 'printing'
+  const activeAms  = sa('sensor.' + prefix + '_active_tray', 'ams_index')
+  const activeTray = sa('sensor.' + prefix + '_active_tray', 'tray_index')
+  const isPrinting = sv('sensor.' + prefix + '_current_stage') === 'printing'
 
   const slotData = n => {
     const { ams, tray } = SLOT_AMS[n]
@@ -586,7 +582,7 @@ class FiqSegment extends Component {
     if (!this.containerRef) return
     try {
       const card = document.createElement('filament-iq-manager')
-      card.setConfig({ printer_serial: this.props.printer_serial })
+      card.setConfig({ printer_prefix: this.props.prefix })
       card.hass = this.props.getHass()
       this.containerRef.appendChild(card)
       this._card = card
@@ -615,20 +611,19 @@ class FiqSegment extends Component {
 }
 
 // ── Compact print status (Cameras tab) ───────────────────────
-function CompactPrintStatus({ getHass, printer_serial }) {
+function CompactPrintStatus({ getHass, prefix }) {
   const hass = getHass()
   const sv = id => hass?.states?.[id]?.state ?? '—'
   const sa = (id, attr) => hass?.states?.[id]?.attributes?.[attr]
-  const serial = String(printer_serial || DEFAULT_SERIAL).toLowerCase()
 
-  const status     = sv('sensor.p1s_' + serial + '_print_status')
-  const progress   = parseFloat(sv('sensor.p1s_' + serial + '_print_progress')) || 0
-  const remaining  = parseFloat(sv('sensor.p1s_' + serial + '_remaining_time')) || 0
-  const curLayer   = sv('sensor.p1s_' + serial + '_current_layer')
-  const totalLayer = sv('sensor.p1s_' + serial + '_total_layer_count')
-  const taskName   = sv('sensor.p1s_' + serial + '_task_name')
-  const nozzle     = Math.round(parseFloat(sv('sensor.p1s_' + serial + '_nozzle_temperature')) || 0)
-  const bed        = Math.round(parseFloat(sv('sensor.p1s_' + serial + '_bed_temperature')) || 0)
+  const status     = sv('sensor.' + prefix + '_print_status')
+  const progress   = parseFloat(sv('sensor.' + prefix + '_print_progress')) || 0
+  const remaining  = parseFloat(sv('sensor.' + prefix + '_remaining_time')) || 0
+  const curLayer   = sv('sensor.' + prefix + '_current_layer')
+  const totalLayer = sv('sensor.' + prefix + '_total_layer_count')
+  const taskName   = sv('sensor.' + prefix + '_task_name')
+  const nozzle     = Math.round(parseFloat(sv('sensor.' + prefix + '_nozzle_temperature')) || 0)
+  const bed        = Math.round(parseFloat(sv('sensor.' + prefix + '_bed_temperature')) || 0)
 
   const isPrinting = status === 'running'
   const isPaused   = status === 'pause'
@@ -641,14 +636,14 @@ function CompactPrintStatus({ getHass, printer_serial }) {
   const remM   = Math.round((remaining - remH) * 60)
   const remStr = remH > 0 ? `${remH}h ${remM}m left` : `${remM}m left`
 
-  const startTimeState = hass?.states?.['sensor.p1s_' + serial + '_start_time']?.state || ''
+  const startTimeState = hass?.states?.['sensor.' + prefix + '_start_time']?.state || ''
   const elapsedMin     = startTimeState ? Math.round((Date.now() - new Date(startTimeState).getTime()) / 60000) : 0
   const elH            = Math.floor(elapsedMin / 60)
   const elM            = elapsedMin % 60
   const elStr          = elH > 0 ? `${elH}h ${elM}m` : `${elM}m`
 
-  const activeTrayAmsIdx = sa('sensor.p1s_' + serial + '_active_tray', 'ams_index')
-  const activeTrayIdx    = sa('sensor.p1s_' + serial + '_active_tray', 'tray_index')
+  const activeTrayAmsIdx = sa('sensor.' + prefix + '_active_tray', 'ams_index')
+  const activeTrayIdx    = sa('sensor.' + prefix + '_active_tray', 'tray_index')
   const activeSlot       = parseInt(Object.entries(SLOT_AMS).find(
     ([, v]) => v.ams === activeTrayAmsIdx && v.tray === activeTrayIdx
   )?.[0] ?? 2)
@@ -731,11 +726,11 @@ class CamerasSegment extends Component {
   }
 
   async componentDidMount() {
-    const serial = String(this.props.printer_serial || DEFAULT_SERIAL).toLowerCase()
-    if (this.tapoRef) {
+    const prefix = printerPrefix(this.props.config)
+    if (this.tapoRef && this.props.config.overview_camera) {
       this._tapoCard = await this._createCard({
         type: 'custom:webrtc-camera',
-        entity: 'camera.tapo_c111_live_view',
+        entity: this.props.config.overview_camera,
         ui: false,
         card_mod: {
           style: `ha-card {
@@ -751,14 +746,12 @@ class CamerasSegment extends Component {
     }
 
     const hass = this.props.getHass()
-    const printerOn = hass?.states?.['switch.officeoutlet01_3dprinter']?.state === 'on'
+    const powerSwitch = this.props.config.power_switch
+    const printerOn = !powerSwitch || hass?.states?.[powerSwitch]?.state === 'on'
     if (this.bambuRef && printerOn) {
-      this._bambuCard = await this._createCard({
-        type: 'conditional',
-        conditions: [{ entity: 'switch.officeoutlet01_3dprinter', state: 'on' }],
-        card: {
+      const picture = {
           type: 'picture-entity',
-          entity: 'camera.p1s_' + serial + '_camera',
+          entity: 'camera.' + prefix + '_camera',
           show_state: false,
           show_name: false,
           camera_view: 'live',
@@ -772,14 +765,16 @@ class CamerasSegment extends Component {
             }`
           }
         }
-      })
+      this._bambuCard = await this._createCard(powerSwitch
+        ? { type: 'conditional', conditions: [{ entity: powerSwitch, state: 'on' }], card: picture }
+        : picture)
       if (this._bambuCard) this.bambuRef.appendChild(this._bambuCard)
     }
 
-    if (this.nozzleRef) {
+    if (this.nozzleRef && this.props.config.nozzle_camera) {
       this._nozzleCard = await this._createCard({
         type: 'custom:webrtc-camera',
-        entity: 'camera.tapo_c110_live_view',
+        entity: this.props.config.nozzle_camera,
         ui: false,
         card_mod: {
           style: `ha-card {
@@ -813,12 +808,12 @@ class CamerasSegment extends Component {
 
   render() {
     return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 0, maxWidth: 400, margin: '0 auto' } },
-      h('div', { style: { marginBottom: 7, height: 152 }, ref: el => this.tapoRef = el }),
+      h('div', { style: { marginBottom: 7, height: 152, display: this.props.config.overview_camera ? 'block' : 'none' }, ref: el => this.tapoRef = el }),
       h('div', { style: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 7, marginBottom: 7 } },
         h('div', { style: { height: 90 }, ref: el => this.bambuRef = el }),
         h('div', { style: { height: 90 }, ref: el => this.nozzleRef = el })
       ),
-      h(CompactPrintStatus, { getHass: this.props.getHass, printer_serial: this.props.printer_serial })
+      h(CompactPrintStatus, { getHass: this.props.getHass, prefix: printerPrefix(this.props.config) })
     )
   }
 }
@@ -827,15 +822,15 @@ class CamerasSegment extends Component {
 export function PrinterDashboardCard({ config, getHass }) {
   const [seg, setSeg] = useState('printer')
   const [popup, setPopup] = useState(null)
-  const serial = String(config?.printer_serial || DEFAULT_SERIAL).toLowerCase()
+  const prefix = printerPrefix(config)
 
   return h('div', { style: S.root },
     h(SegBar, { active: seg, onSwitch: setSeg }),
     h('div', { style: S.scrollArea },
-      seg === 'printer' && h(PrinterSegment, { getHass, printer_serial: serial }),
-      seg === 'cameras' && h(CamerasSegment, { getHass, printer_serial: serial }),
-      seg === 'slots'   && h(SlotsSegment,   { getHass, onPopup: setPopup, printer_serial: serial }),
-      seg === 'fiq'     && h(FiqSegment, { getHass, printer_serial: serial }),
+      seg === 'printer' && h(PrinterSegment, { getHass, prefix, config: config || {} }),
+      seg === 'cameras' && h(CamerasSegment, { getHass, prefix, config: config || {} }),
+      seg === 'slots'   && h(SlotsSegment,   { getHass, onPopup: setPopup, prefix }),
+      seg === 'fiq'     && h(FiqSegment, { getHass, prefix }),
     ),
     popup && h(SlotPopup, { popup, getHass, onClose: () => setPopup(null) })
   )

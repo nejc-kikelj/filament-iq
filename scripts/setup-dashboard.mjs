@@ -49,6 +49,8 @@ function sub(text, vars) {
 function getTestConfig() {
   return {
     serial: process.env.TEST_SERIAL || '01P00A000000000',
+    prefix: process.env.TEST_PREFIX || '',
+    powerSwitch: process.env.TEST_POWER_SWITCH || '',
     amsUnits: JSON.parse(process.env.TEST_AMS || JSON.stringify([
       { name: 'AMS 2 Pro', type: 'pro', amsIndex: 0 },
       { name: 'AMS HT 1', type: 'ht', amsIndex: 128 },
@@ -61,12 +63,12 @@ function getTestConfig() {
 async function main() {
   const isTest = process.argv.includes('--test')
 
-  let serialUpper, serialLower, amsUnits = [], slotNum = 1
+  let prefix, powerSwitch, amsUnits = [], slotNum = 1
 
   if (isTest) {
     const cfg = getTestConfig()
-    serialUpper = cfg.serial.toUpperCase()
-    serialLower = cfg.serial.toLowerCase()
+    prefix = (cfg.prefix || `p1s_${cfg.serial}`).toLowerCase()
+    powerSwitch = cfg.powerSwitch
     for (const u of cfg.amsUnits) {
       const slotsInUnit = u.type === 'pro' ? 4 : 1
       const slots = []
@@ -76,7 +78,7 @@ async function main() {
       }
       amsUnits.push({ ...u, slots })
     }
-    console.log(`  Test mode: serial=${serialUpper}, ${amsUnits.length} AMS units, ${slotNum - 1} slots`)
+    console.log(`  Test mode: prefix=${prefix}, ${amsUnits.length} AMS units, ${slotNum - 1} slots`)
   } else {
     console.log('')
     console.log('  Filament IQ — Dashboard Setup')
@@ -85,14 +87,16 @@ async function main() {
 
     const rl = createRL()
 
-    // 1. Printer serial
-    console.log('  Find your printer serial in:')
-    console.log('  HA → Settings → Integrations → Bambu Lab → [your printer]')
+    // 1. Printer entity prefix
+    console.log('  Find your printer entity prefix in HA → Developer Tools → States:')
+    console.log('  search "print_status"; in sensor.<prefix>_print_status copy <prefix>.')
+    console.log('  Examples: p1s_01p00a000000000, office_x2d')
     console.log('')
-    const serial = await ask(rl, '  Printer serial (e.g. 01P00A000000000): ')
-    if (!serial.trim()) { console.error('  Error: serial cannot be empty'); process.exit(1) }
-    serialUpper = serial.trim().toUpperCase()
-    serialLower = serial.trim().toLowerCase()
+    const answer = await ask(rl, '  Printer entity prefix: ')
+    prefix = answer.trim().toLowerCase().replace(/^sensor\./, '').replace(/_print_status$/, '')
+    if (!/^[a-z0-9_]+$/.test(prefix)) { console.error('  Error: invalid entity prefix'); process.exit(1) }
+    powerSwitch = (await ask(rl, '  Smart plug entity for printer power (Enter to skip): ')).trim()
+    console.log('')
 
     // 2. AMS configuration
     console.log('')
@@ -111,8 +115,8 @@ async function main() {
     console.log('')
     console.log('  For each AMS, you need the AMS index from HA.')
     console.log('  Find it in: Developer Tools → States → search "ams_"')
-    console.log('  Look at sensor names like sensor.p1s_XXXXX_ams_INDEX_humidity')
-    console.log('  Common indices: 0 (first Pro/Lite), 128/129/130/131 (HT units)')
+    console.log('  Sensor names look like sensor.<prefix>_ams_N_humidity (N starts at 1)')
+    console.log('  Enter the ams_index: 0 (first Pro/Lite = ams_1_), 128/129/130/131 (HT units)')
     console.log('')
 
     for (let i = 0; i < amsCount; i++) {
@@ -156,22 +160,27 @@ async function main() {
   const filamentIqView = loadTemplate('filament-iq-view.yaml')
 
   const globalVars = {
-    'YOUR_PRINTER_SERIAL': serialUpper,
-    'your_printer_serial': serialLower,
+    'YOUR_PRINTER_PREFIX': prefix,
+    'YOUR_POWER_SWITCH': powerSwitch,
   }
+  // Without a smart plug, drop the Power button entirely.
+  const topTemplate = powerSwitch
+    ? printerTop
+    : printerTop.replace(/^ *# power-switch:start[\s\S]*?# power-switch:end\n/m, '')
 
   let output = sub(header, globalVars) + '\n'
   output += 'views:\n'
 
   // 3D Printer view
-  output += sub(printerTop, globalVars)
+  output += sub(topTemplate, globalVars)
 
   // Camera + buttons section
   output += sub(cameraButtons, globalVars)
 
   // AMS sections
   for (const unit of amsUnits) {
-    const amsSensorPrefix = `ams_${unit.amsIndex}_`
+    // ha-bambulab numbers AMS entities from 1; HT units keep their 128+ index.
+    const amsSensorPrefix = `ams_${unit.amsIndex < 128 ? unit.amsIndex + 1 : unit.amsIndex}_`
     const amsVars = {
       ...globalVars,
       'AMS_DISPLAY_NAME': unit.name,

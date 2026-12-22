@@ -26,14 +26,14 @@
                     primary: AMS_DISPLAY_NAME
                     secondary: >-
                       {% set h =
-                      states('sensor.p1s_your_printer_serial_AMS_SENSOR_PREFIXhumidity') %} {%
+                      states('sensor.YOUR_PRINTER_PREFIX_AMS_SENSOR_PREFIXhumidity') %} {%
                       set t =
-                      states('sensor.p1s_your_printer_serial_AMS_SENSOR_PREFIXtemperature') %}
+                      states('sensor.YOUR_PRINTER_PREFIX_AMS_SENSOR_PREFIXtemperature') %}
                       {% if h in ['unavailable', 'unknown', ''] %}Disconnected
                       {% else %}{{ h }}% humidity · {{ t }}°C{% endif %}
                     icon: mdi:printer-3d
                     icon_color: >-
-                      {% if states('sensor.p1s_your_printer_serial_AMS_SENSOR_PREFIXhumidity')
+                      {% if states('sensor.YOUR_PRINTER_PREFIX_AMS_SENSOR_PREFIXhumidity')
                       in ['unavailable', 'unknown', ''] %}red{% else %}green{%
                       endif %}
                     tap_action:

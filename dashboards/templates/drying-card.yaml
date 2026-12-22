@@ -1,17 +1,17 @@
                 - type: conditional
                   conditions:
                     - condition: state
-                      entity: binary_sensor.p1s_your_printer_serial_AMS_SENSOR_PREFIXdrying
+                      entity: binary_sensor.YOUR_PRINTER_PREFIX_AMS_SENSOR_PREFIXdrying
                       state: 'on'
                   card:
                     type: custom:mushroom-template-card
                     primary: >-
                       {% set temp =
-                      states('sensor.p1s_your_printer_serial_AMS_SENSOR_PREFIXtemperature') %}
+                      states('sensor.YOUR_PRINTER_PREFIX_AMS_SENSOR_PREFIXtemperature') %}
                       Drying Active · {{ temp }}°C
                     secondary: >-
                       {% set t =
-                      states('sensor.p1s_your_printer_serial_AMS_SENSOR_PREFIXremaining_drying_time')
+                      states('sensor.YOUR_PRINTER_PREFIX_AMS_SENSOR_PREFIXremaining_drying_time')
                       | float(0) %} {% set h = t | int %} {% set m = ((t - h) *
                       60) | round(0) | int %} {% if h > 0 %}{{ h }}h {% endif
                       %}{{ m }}m remaining
