@@ -1,3 +1,4 @@
+import { getLayout, slotNumbers } from '../layout'
 import { ProxyClient } from '../api/proxy'
 
 // Confirmed via git history (home_assistant repo, appdaemon/apps/apps.yaml)
@@ -71,25 +72,6 @@ function fireEvent(getHass, eventType, eventData) {
   hass.connection.sendMessage({ type: 'fire_event', event_type: eventType, event_data: eventData })
 }
 
-// Slot -> AMS unit identity, and the ams_index/tray_index pair HA reports on
-// sensor.<prefix>_active_tray when that slot is the one loaded in the
-// printer. Canonical mapping documented in d5-automation/ecosystem.yaml.
-// Duplicated here rather than sourced at runtime — this is a static browser
-// bundle with no build-time YAML read — but centralized to this ONE copy
-// (PrinterDashboardCard.jsx keeps its own, out of scope for this session).
-// Slot 8 (external) is given a sentinel ams/tray pair that active_tray can
-// never report, since the external port can't be "active" via AMS tracking.
-const SLOT_UNIT = {
-  1: { unit: 'AMS 2 Pro', ams: 0,   tray: 0 },
-  2: { unit: 'AMS 2 Pro', ams: 0,   tray: 1 },
-  3: { unit: 'AMS 2 Pro', ams: 0,   tray: 2 },
-  4: { unit: 'AMS 2 Pro', ams: 0,   tray: 3 },
-  5: { unit: 'HT1',       ams: 128, tray: 0 },
-  6: { unit: 'HT2',       ams: 129, tray: 0 },
-  7: { unit: 'HT3',       ams: 130, tray: 0 },
-  8: { unit: 'external',  ams: 255, tray: 0 },
-}
-
 // AMS 2 Pro has no drying capability/entities — dryEntity/dryTimeEntity are
 // intentionally omitted for it (nothing reads them today).
 const amsUnitEntities = (prefix) => ({
@@ -128,7 +110,7 @@ function watchedEntityIds(prefix) {
     `sensor.${prefix}_current_stage`,
     `sensor.${prefix}_active_tray`,
   ])
-  for (const index of Object.keys(SLOT_UNIT)) {
+  for (const index of slotNumbers()) {
     ids.add(`sensor.ams_slot_${index}_status`)
     ids.add(`input_text.ams_slot_${index}_unbound_reason`)
     ids.add(`sensor.ams_slot_${index}_color_hex`)
@@ -190,8 +172,8 @@ export class HassProvider {
     const activeAms  = sa(states, `sensor.${prefix}_active_tray`, 'ams_index')
     const activeTray = sa(states, `sensor.${prefix}_active_tray`, 'tray_index')
 
-    const slots = Object.keys(SLOT_UNIT).map(Number).sort((a, b) => a - b).map((index) => {
-      const { unit, ams, tray } = SLOT_UNIT[index]
+    const slots = slotNumbers().map((index) => {
+      const { unit, ams, tray } = getLayout().slots[index]
       const hex = sv(states, `sensor.ams_slot_${index}_color_hex`)
       const colorHex = !UNAVAILABLE.has(hex) ? `#${hex}` : '#555'
 
@@ -223,7 +205,7 @@ export class HassProvider {
     })
 
     const unitEntities = amsUnitEntities(prefix)
-    const amsUnits = Object.keys(unitEntities).map((name) => {
+    const amsUnits = Object.keys(unitEntities).filter(n => n === 'AMS 2 Pro' || getLayout().htNames.includes(n)).map((name) => {
       const e = unitEntities[name]
       const humidity = sv(states, e.humEntity)
       const connected = !UNAVAILABLE.has(humidity)

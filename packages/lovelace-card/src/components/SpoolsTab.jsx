@@ -1,32 +1,9 @@
 import { useState, useMemo, useEffect, useCallback } from 'preact/hooks'
 import { ConfirmDialog } from './ConfirmDialog'
 import { LocationSelect } from './LocationSelect'
+import { getLayout, slotByLocation, slotNumbers } from '../layout'
 import { useProvider } from '../provider/context'
 import { useSnapshot } from '../hooks/useSnapshot'
-
-const LOCATION_TO_SLOT = {
-  'AMS1_Slot1':   1,
-  'AMS1_Slot2':   2,
-  'AMS1_Slot3':   3,
-  'AMS1_Slot4':   4,
-  'AMS128_Slot1': 5,
-  'AMS129_Slot1': 6,
-  'AMS130_Slot1': 7,
-}
-
-const SLOT_TO_LOCATION = Object.fromEntries(
-  Object.entries(LOCATION_TO_SLOT).map(([loc, slot]) => [slot, loc])
-)
-
-const SLOT_LABELS = {
-  1: 'AMS 1 · Slot 1',
-  2: 'AMS 1 · Slot 2',
-  3: 'AMS 1 · Slot 3',
-  4: 'AMS 1 · Slot 4',
-  5: 'HT1 · Slot 5',
-  6: 'HT2 · Slot 6',
-  7: 'HT3 · Slot 7',
-}
 
 function parseNavIntent(intent) {
   if (!intent) return null
@@ -68,7 +45,7 @@ function SlotBindRow({ spools, onBind, onCancel }) {
     if (!slotNum || !spoolId) return
     setSaving(true)
     try {
-      const location = SLOT_TO_LOCATION[Number(slotNum)]
+      const location = getLayout().slots[Number(slotNum)]?.location
       await onBind(Number(spoolId), location)
     } finally {
       setSaving(false)
@@ -83,8 +60,8 @@ function SlotBindRow({ spools, onBind, onCancel }) {
           <div class="fiq-field-label">Slot</div>
           <select class="fiq-select" value={slotNum} onChange={e => { setSlotNum(e.target.value); setSpoolId('') }}>
             <option value="">— Select slot —</option>
-            {Object.entries(SLOT_LABELS).map(([num, label]) => (
-              <option key={num} value={num}>{label}</option>
+            {slotNumbers().map(num => (
+              <option key={num} value={num}>{getLayout().slots[num].label}</option>
             ))}
           </select>
         </div>
@@ -186,13 +163,8 @@ function LocationBadge({ location }) {
   const loc = location.toUpperCase()
   const isAMS = loc.startsWith('AMS')
   let label = location
-  if (location === 'AMS1_Slot1') label = 'AMS 1 · Slot 1'
-  else if (location === 'AMS1_Slot2') label = 'AMS 1 · Slot 2'
-  else if (location === 'AMS1_Slot3') label = 'AMS 1 · Slot 3'
-  else if (location === 'AMS1_Slot4') label = 'AMS 1 · Slot 4'
-  else if (location === 'AMS128_Slot1') label = 'HT1 · Slot 5'
-  else if (location === 'AMS129_Slot1') label = 'HT2 · Slot 6'
-  else if (location === 'AMS130_Slot1') label = 'HT3 · Slot 7'
+  const slot = slotByLocation(location)
+  if (slot) label = getLayout().slots[slot].label
   const cls = isAMS ? 'fiq-loc-ams'
     : location === 'Shelf' ? 'fiq-loc-shelf'
     : location === 'New' ? 'fiq-loc-new'
@@ -269,7 +241,7 @@ export function SpoolEditPanel({ spool, onSave, onCancel, onDelete, onPrintLabel
         ...(firstUsed ? { first_used: firstUsed } : {}),
       })
       // Fire slot.assigned so AppDaemon updates the slot's bound spool id
-      const slot = LOCATION_TO_SLOT[location]
+      const slot = slotByLocation(location)
       if (slot && provider) {
         provider.rpc('slot.assigned', { slot, spool_id: spool.id })
       }
@@ -858,7 +830,7 @@ export function SpoolsTab({ spools, filaments, updateSpool, deleteSpool, createS
             await updateSpool(spoolId, { location })
             // Mirror SpoolEditPanel: fire FILAMENT_IQ_SLOT_ASSIGNED so AppDaemon
             // updates the slot's bound spool id immediately.
-            const slot = LOCATION_TO_SLOT[location]
+            const slot = slotByLocation(location)
             if (slot && provider) {
               provider.rpc('slot.assigned', { slot, spool_id: spoolId })
             }

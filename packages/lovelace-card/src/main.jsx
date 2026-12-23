@@ -11,6 +11,7 @@ import { render, h } from 'preact'
 import { FilamentIQCard } from './FilamentIQCard'
 import { HassProvider } from './provider/HassProvider'
 import { printerPrefix } from './printer'
+import { setLayout } from './layout'
 import cardCSS from './styles/card.css?inline'
 
 class FilamentIQManagerElement extends HTMLElement {
@@ -25,6 +26,7 @@ class FilamentIQManagerElement extends HTMLElement {
 
   setConfig(config) {
     this._config = config || {}
+    setLayout(this._config)
   }
 
   set hass(hass) {

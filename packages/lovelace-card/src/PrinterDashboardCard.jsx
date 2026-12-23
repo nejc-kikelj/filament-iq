@@ -1,6 +1,7 @@
 import { printerPrefix, fanReading } from './printer'
 import { h, Component } from 'preact'
 import { useState } from 'preact/hooks'
+import { getLayout } from './layout'
 
 // Optional config for your own hardware: power_switch, purifier_fan,
 // bento_switch, overview_camera, nozzle_camera. Unset ones are hidden.
@@ -106,7 +107,7 @@ function PrinterSegment({ getHass, prefix, config }) {
 
   const activeTrayAmsIdx = sa('sensor.' + prefix + '_active_tray', 'ams_index')
   const activeTrayIdx    = sa('sensor.' + prefix + '_active_tray', 'tray_index')
-  const activeSlot       = parseInt(Object.entries(SLOT_AMS).find(
+  const activeSlot       = parseInt(Object.entries(getLayout().slots).find(
     ([, v]) => v.ams === activeTrayAmsIdx && v.tray === activeTrayIdx
   )?.[0] ?? 2)
 
@@ -327,20 +328,8 @@ const amsUnits = (prefix) => [
     dryEntity:     'binary_sensor.' + prefix + '_ams_130_drying',
     dryTimeEntity: 'sensor.' + prefix + '_ams_130_remaining_drying_time',
     slots: [7],
-    external: true,
   },
 ]
-
-const SLOT_AMS = {
-  1: { ams: 0,   tray: 0 },
-  2: { ams: 0,   tray: 1 },
-  3: { ams: 0,   tray: 2 },
-  4: { ams: 0,   tray: 3 },
-  5: { ams: 128, tray: 0 },
-  6: { ams: 129, tray: 0 },
-  7: { ams: 130, tray: 0 },
-  8: { ams: 255, tray: 0 },
-}
 
 const primaryLabel = d => {
   if (d.status === 'empty') return 'Empty'
@@ -371,7 +360,7 @@ function SlotsSegment({ getHass, onPopup, prefix }) {
   const isPrinting = sv('sensor.' + prefix + '_current_stage') === 'printing'
 
   const slotData = n => {
-    const { ams, tray } = SLOT_AMS[n]
+    const { ams, tray } = getLayout().slots[n]
     const isActive = isPrinting && activeAms === ams && activeTray === tray
     const status   = sv(`sensor.ams_slot_${n}_status`)
     const reason   = sv(`input_text.ams_slot_${n}_unbound_reason`)
@@ -467,14 +456,7 @@ function SlotsSegment({ getHass, onPopup, prefix }) {
           )
         ),
         unit.slots.map((n, i) =>
-          h(SlotRow, { key: n, n, last: i === unit.slots.length - 1 && !unit.external && !isDrying })
-        ),
-        unit.external && h('div', null,
-          h('div', { style: { ...S.unitHeader, borderTop: '1px solid rgba(255,255,255,0.06)', borderBottom: 'none' } },
-            h(Icon, { path: ICONS.externalLink, size: 14, color: '#4caf50' }),
-            h('div', { style: S.unitName }, 'External')
-          ),
-          h(SlotRow, { n: 8, last: !isDrying })
+          h(SlotRow, { key: n, n, last: i === unit.slots.length - 1 && !isDrying })
         ),
         isDrying && h('div', { style: S.dryingRow },
           h(Icon, { path: ICONS.fan, size: 14, color: '#64b4dc' }),
@@ -484,7 +466,16 @@ function SlotsSegment({ getHass, onPopup, prefix }) {
           )
         )
       )
-    })
+    }),
+    getLayout().externalSlots.length > 0 && h('div', { style: S.fiqCard },
+      h('div', { style: S.unitHeader },
+        h(Icon, { path: ICONS.externalLink, size: 14, color: '#4caf50' }),
+        h('div', { style: S.unitName }, 'External')
+      ),
+      getLayout().externalSlots.map((n, i) =>
+        h(SlotRow, { key: n, n, last: i === getLayout().externalSlots.length - 1 })
+      )
+    )
   )
 }
 
@@ -582,7 +573,7 @@ class FiqSegment extends Component {
     if (!this.containerRef) return
     try {
       const card = document.createElement('filament-iq-manager')
-      card.setConfig({ printer_prefix: this.props.prefix })
+      card.setConfig({ ...this.props.config, printer_prefix: this.props.prefix })
       card.hass = this.props.getHass()
       this.containerRef.appendChild(card)
       this._card = card
@@ -644,7 +635,7 @@ function CompactPrintStatus({ getHass, prefix }) {
 
   const activeTrayAmsIdx = sa('sensor.' + prefix + '_active_tray', 'ams_index')
   const activeTrayIdx    = sa('sensor.' + prefix + '_active_tray', 'tray_index')
-  const activeSlot       = parseInt(Object.entries(SLOT_AMS).find(
+  const activeSlot       = parseInt(Object.entries(getLayout().slots).find(
     ([, v]) => v.ams === activeTrayAmsIdx && v.tray === activeTrayIdx
   )?.[0] ?? 2)
 
@@ -830,7 +821,7 @@ export function PrinterDashboardCard({ config, getHass }) {
       seg === 'printer' && h(PrinterSegment, { getHass, prefix, config: config || {} }),
       seg === 'cameras' && h(CamerasSegment, { getHass, prefix, config: config || {} }),
       seg === 'slots'   && h(SlotsSegment,   { getHass, onPopup: setPopup, prefix }),
-      seg === 'fiq'     && h(FiqSegment, { getHass, prefix }),
+      seg === 'fiq'     && h(FiqSegment, { getHass, prefix, config: config || {} }),
     ),
     popup && h(SlotPopup, { popup, getHass, onClose: () => setPopup(null) })
   )

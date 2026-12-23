@@ -1,5 +1,6 @@
 import { h } from 'preact'
 import { useState, useEffect } from 'preact/hooks'
+import { getLayout, isExternal } from '../layout'
 import { useProvider } from '../provider/context'
 import { useSnapshot } from '../hooks/useSnapshot'
 import { useSpoolPrintActions } from '../hooks/useSpoolPrintActions'
@@ -26,14 +27,7 @@ function Icon({ path, size = 16, color = 'currentColor', style: extraStyle = {} 
   }, h('path', { d: path }))
 }
 
-// ── Slot -> unit membership (for section grouping only; the AMS-index/
-// tray-index cross-reference itself now lives in HassProvider) ───────────
-const UNIT_SLOTS = {
-  'AMS 2 Pro': [1, 2, 3, 4],
-  'HT1': [5],
-  'HT2': [6],
-  'HT3': [7],
-}
+const AMS_SLOTS = [1, 2, 3, 4]
 
 const primaryLabel = d => {
   if (d.status === 'empty') return 'Empty'
@@ -190,7 +184,7 @@ function SlotRow({ n, data, onPopup, spools, borderBottom = true }) {
       h('div', { style: { fontSize: 13, fontWeight: 700, color: isEmpty ? '#636366' : (data.unboundReason === 'PRINTER_SERIAL_CHANGED' ? '#ff9f0a' : '#e5e5e7'), lineHeight: 1.1 } },
         // External port (slot 8) is binary — when nothing is loaded show a
         // minimal "No spool loaded" rather than a generic "Empty".
-        isEmpty ? (n === 8 ? 'No spool loaded' : 'Empty') : primaryLabel(data)),
+        isEmpty ? (isExternal(n) ? 'No spool loaded' : 'Empty') : primaryLabel(data)),
       data.ranOut && h('div', { style: { fontSize: 10, color: '#ff9f0a', marginTop: 1 } }, '🪫 Ran out during print'),
       !isEmpty && h('div', { style: { display: 'flex', alignItems: 'center', gap: 4, overflow: 'hidden' } },
         h('span', { style: { fontSize: 11, color: '#8e8e93', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, data.filamentName),
@@ -212,11 +206,7 @@ function SlotRow({ n, data, onPopup, spools, borderBottom = true }) {
 }
 
 function slotShortLabel(n) {
-  if (n >= 1 && n <= 4) return `Slot ${n}`
-  if (n === 5) return 'HT1'
-  if (n === 6) return 'HT2'
-  if (n === 7) return 'HT3'
-  return 'External'
+  return getLayout().slots[n]?.short ?? `Slot ${n}`
 }
 
 function dryTimeLabel(minutes) {
@@ -287,7 +277,7 @@ function SlotCard({ n, data, onPopup, spools, ambient }) {
       </div>
       <div class="fiq-slot-card-body">
         {isEmpty ? (
-          <span class="fiq-slot-card-empty-label">{n === 8 ? 'No spool loaded' : 'Empty'}</span>
+          <span class="fiq-slot-card-empty-label">{isExternal(n) ? 'No spool loaded' : 'Empty'}</span>
         ) : (
           <>
             <div class="fiq-slot-card-vendor">{data.vendor} · {data.filamentName}</div>
@@ -319,7 +309,8 @@ function SlotsSegment({ onPopup, spools, isDesktop }) {
   const sectionSubStyle = { fontSize: 10, color: '#8e8e93' }
 
   const ams2pro = unitByName('AMS 2 Pro')
-  const htUnitNames = ['HT1', 'HT2', 'HT3']
+  const { htNames: htUnitNames, externalSlots, slots: layoutSlots } = getLayout()
+  const htSlot = name => Number(Object.keys(layoutSlots).find(n => layoutSlots[n].unit === name))
 
   const handleReconcile = () => {
     if (!provider) return
@@ -359,7 +350,7 @@ function SlotsSegment({ onPopup, spools, isDesktop }) {
             : h('span', { class: 'fiq-ambient-disconnected' }, 'Disconnected')
         ),
         h('div', { class: 'fiq-slot-grid' },
-          UNIT_SLOTS['AMS 2 Pro'].map(n => h(SlotCard, { key: n, n, data: slotByIndex(n), onPopup, spools }))
+          AMS_SLOTS.map(n => h(SlotCard, { key: n, n, data: slotByIndex(n), onPopup, spools }))
         )
       ),
 
@@ -372,9 +363,9 @@ function SlotsSegment({ onPopup, spools, isDesktop }) {
       h('div', { class: 'fiq-slot-section' },
         h('div', { class: 'fiq-slot-grid' },
           [...htUnitNames.map(name => {
-            const slotN = UNIT_SLOTS[name][0]
+            const slotN = htSlot(name)
             return h(SlotCard, { key: slotN, n: slotN, data: slotByIndex(slotN), onPopup, spools, ambient: unitByName(name) })
-          }), h(SlotCard, { key: 8, n: 8, data: slotByIndex(8), onPopup, spools })]
+          }), ...externalSlots.map(n => h(SlotCard, { key: n, n, data: slotByIndex(n), onPopup, spools }))]
         )
       )
     )
@@ -394,13 +385,13 @@ function SlotsSegment({ onPopup, spools, isDesktop }) {
           ams2pro.connected ? `💧 ${ams2pro.humidity}% · 🌡️ ${ams2pro.temperature}°C` : 'Disconnected'
         )
       ),
-      UNIT_SLOTS['AMS 2 Pro'].map((n, i) =>
+      AMS_SLOTS.map((n, i) =>
         h(SlotRow, { key: n, n, data: slotByIndex(n), onPopup, spools, borderBottom: i < 3 })
       )
     ),
 
     // HT Units — sub-header per unit, single card
-    h('div', { style: sectionStyle },
+    htUnitNames.length > 0 && h('div', { style: sectionStyle },
       h('div', { style: { ...sectionHeaderStyle, justifyContent: 'flex-start' } },
         h('div', { style: sectionTitleStyle }, 'HT Units')
       ),
@@ -410,7 +401,7 @@ function SlotsSegment({ onPopup, spools, isDesktop }) {
         const dm = (unit.dryingRemainingMin || 0) % 60
         const dryTimeStr = dh > 0 ? `${dh}h ${String(dm).padStart(2, '0')}m` : `${dm}m`
         const isLast = i === htUnitNames.length - 1
-        const slotN = UNIT_SLOTS[name][0]
+        const slotN = htSlot(name)
         return h('div', { key: name },
           h('div', {
             style: {
@@ -439,12 +430,14 @@ function SlotsSegment({ onPopup, spools, isDesktop }) {
       })
     ),
 
-    // External — single row
+    // External — one row per holder
     h('div', { style: sectionStyle },
       h('div', { style: { ...sectionHeaderStyle, justifyContent: 'flex-start' } },
         h('div', { style: sectionTitleStyle }, 'External')
       ),
-      h(SlotRow, { n: 8, data: slotByIndex(8), onPopup, spools, borderBottom: false })
+      externalSlots.map((n, i) =>
+        h(SlotRow, { key: n, n, data: slotByIndex(n), onPopup, spools, borderBottom: i < externalSlots.length - 1 })
+      )
     )
   )
 }
@@ -556,7 +549,7 @@ function SlotPopupContent({ popup, spools, onOpenSpool, onAssigned }) {
       h('div', { style: S.popupUnit }, `Slot ${popup.index}`),
       h('div', { style: S.popupTitle },
         popup.status === 'needs_bind' ? 'Binding Required'
-          : popup.status === 'empty' ? (popup.index === 8 ? 'No spool loaded' : 'Empty')
+          : popup.status === 'empty' ? (isExternal(popup.index) ? 'No spool loaded' : 'Empty')
           : `${popup.vendor} · ${popup.material}`
       ),
       h('div', { style: S.popupSub },

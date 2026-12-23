@@ -1,5 +1,6 @@
 import { render, h } from 'preact'
 import { PrinterDashboardCard } from './PrinterDashboardCard.jsx'
+import { setLayout } from './layout'
 import cardCSS from './styles/printer-dashboard.css?inline'
 
 try {
@@ -45,6 +46,7 @@ try {
 
     setConfig(config) {
       this._config = config || {}
+      setLayout(this._config)
     }
 
     _injectStyles() {
