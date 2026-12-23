@@ -51,14 +51,20 @@ def build_slot_mappings(prefix: str, ams_units=None):
         unit_type = str(unit.get("type", "ams_2_pro"))
 
         if unit_type == "external":
-            # External spool: dedicated ha-bambulab entity, not an AMS tray.
-            # active_ams_index=255, active_tray_index=0 per ha-bambulab source.
+            # External spool holder: dedicated ha-bambulab entity, not an AMS tray.
+            # Dual-nozzle printers have a second one: active_ams_index is 255 for
+            # holder 1 and 254 for holder 2, active_tray_index is 0 for both.
+            holder = int(unit.get("holder", 1))
+            if holder not in (1, 2):
+                raise ValueError(f"ams_units: external holder must be 1 or 2, got {holder}")
+            suffix = "" if holder == 1 else "2"
             for slot in slots:
                 slot = int(slot)
-                entity_id = f"sensor.{prefix}_externalspool_external_spool"
+                entity_id = f"sensor.{prefix}_externalspool{suffix}_external_spool"
                 tray_entity_by_slot[slot] = entity_id
-                ams_tray_to_slot[(255, 0)] = slot
-                canonical_location_by_slot[slot] = "External"
+                ams_tray_to_slot[(256 - holder, 0)] = slot
+                # Distinct locations, so binding one holder never evicts the other's spool.
+                canonical_location_by_slot[slot] = f"External{suffix}"
             continue  # skip AMS tray loop
 
         # ha-bambulab: ams_1 for first unit (ams_index 0), ams_128/129 for HT

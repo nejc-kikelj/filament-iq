@@ -33,6 +33,7 @@ ams_rfid_reconcile:
   #   - {type: ams_ht, ams_index: 129, slots: [6]}
   #   - {type: ams_ht, ams_index: 130, slots: [7]}
   #   - {type: external, slots: [8]}
+  #   - {type: external, slots: [9], holder: 2}   # second holder on dual-nozzle printers
   startup_delay_seconds: 60
   startup_wait_helpers_seconds: 420
   startup_probe_helper_entity: "input_text.ams_slot_1_spool_id"

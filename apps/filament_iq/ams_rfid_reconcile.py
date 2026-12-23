@@ -431,6 +431,8 @@ TRAY_HEX_VALID_PATTERN = re.compile(r"^[0-9a-f]{6}$")
 
 
 class AmsRfidReconcile(FilamentIQBase):
+
+    _external_slots = ()
     FIQ_HA_STATE_HEALER = True   # IN-1873: this app restarts AppDaemon once if its state cache never loads
 
     def initialize(self):
@@ -466,14 +468,13 @@ class AmsRfidReconcile(FilamentIQBase):
         ) = build_slot_mappings(self._prefix, ams_units)
         self._physical_ams_slots = tuple(sorted(self._tray_entity_by_slot.keys()))
 
-        # v1.9.0: detect external spool slot from ams_units config
-        self._external_slot = None
-        for unit in (self.args.get("ams_units") or _default_ams_units()):
-            if str(unit.get("type", "")).lower() == "external":
-                slots = unit.get("slots", [])
-                if slots:
-                    self._external_slot = int(slots[0])
-                    break
+        # External spool holders (one, or two on dual-nozzle printers): manual-assign only.
+        self._external_slots = tuple(
+            int(slot)
+            for unit in (self.args.get("ams_units") or _default_ams_units())
+            if str(unit.get("type", "")).lower() == "external"
+            for slot in unit.get("slots", [])
+        )
 
         # Last-mapping snapshot is written to a file (read by the
         # sensor.filament_iq_last_mapping_json command_line sensor), not an
@@ -587,16 +588,13 @@ class AmsRfidReconcile(FilamentIQBase):
         # without re-initializing this app). Refill a blanked persisted serial then.
         self.listen_event(self._on_plugin_started, "plugin_started")
 
-        # v1.9.0: external spool listener
-        if self._external_slot is not None:
-            ext_entity = self._tray_entity_by_slot.get(self._external_slot)
-            if ext_entity:
-                self.listen_state(self._on_external_spool_change, ext_entity)
-                self.log(
-                    f"AMS RFID reconcile listening external spool: "
-                    f"slot={self._external_slot} entity={ext_entity}",
-                    level="INFO",
-                )
+        for slot in self._external_slots:
+            ext_entity = self._tray_entity_by_slot[slot]
+            self.listen_state(self._on_external_spool_change, ext_entity)
+            self.log(
+                f"AMS RFID reconcile listening external spool: slot={slot} entity={ext_entity}",
+                level="INFO",
+            )
 
         self.run_in(self._run_reconcile_startup, self.startup_delay_seconds)
         self.run_every(
@@ -1526,6 +1524,8 @@ class AmsRfidReconcile(FilamentIQBase):
             slots_to_process = [self._safe_int(s, 0) for s in raw if self._safe_int(s, 0) in self._tray_entity_by_slot]
         else:
             slots_to_process = list(self._tray_entity_by_slot.keys())
+        # External holders are handled only by _reconcile_external_slot.
+        slots_to_process = [s for s in slots_to_process if s not in self._external_slots]
 
         # ── Print-active freeze: skip ALL writes during active prints ──
         try:
@@ -3184,9 +3184,8 @@ class AmsRfidReconcile(FilamentIQBase):
                     level="DEBUG",
                 )
 
-        # v1.9.0: reconcile external slot at end of every full reconcile pass
-        if self._external_slot is not None:
-            self._reconcile_external_slot()
+        for slot in self._external_slots:
+            self._reconcile_external_slot(slot)
 
         suppress_until = datetime.datetime.utcnow() + datetime.timedelta(seconds=5)
         for s in slots_to_process:
@@ -3198,20 +3197,17 @@ class AmsRfidReconcile(FilamentIQBase):
         """External spool configured/deconfigured in Bambu Studio."""
         if new in ("unknown", "unavailable", ""):
             return
-        self.log(
-            f"EXTERNAL_SPOOL_CHANGE slot={self._external_slot} state={new!r}",
-            level="INFO",
-        )
-        self._reconcile_external_slot()
+        slot = self._slot_by_tray_entity.get(entity)
+        if slot is None:
+            return
+        self.log(f"EXTERNAL_SPOOL_CHANGE slot={slot} state={new!r}", level="INFO")
+        self._reconcile_external_slot(slot)
 
-    def _reconcile_external_slot(self):
-        """Reconcile slot 8 (external). Always non-RFID, manual-assign-only.
+    def _reconcile_external_slot(self, slot):
+        """Reconcile an external spool holder. Always non-RFID, manual-assign-only.
 
         Never auto-matches — GFx99 filament IDs are generic sentinels.
         """
-        slot = self._external_slot
-        if slot is None:
-            return
         ext_entity = self._tray_entity_by_slot.get(slot)
         if not ext_entity:
             return
@@ -3231,6 +3227,26 @@ class AmsRfidReconcile(FilamentIQBase):
             )
             self._write_presentation_state(slot, UNBOUND_TRAY_EMPTY, "")
             return
+
+        # The printer's setting for the holder is the source of truth: when it changes,
+        # the bound spool is no longer the one loaded.
+        signature = "|".join(
+            str(self.get_state(ext_entity, attribute=a) or "").strip().lower()
+            for a in ("type", "filament_id", "color")
+        )
+        sig_helper = f"input_text.ams_slot_{slot}_tray_signature"
+        stored = str(self._get_helper_state(sig_helper) or "").strip()
+        printing = str(self.get_state(self._print_active_entity) or "").lower() == "on"
+        if signature != stored and not printing:
+            if stored not in ("", "unknown", "unavailable") and spool_id > 0:
+                self.log(
+                    f"EXTERNAL_SPOOL_UNBOUND slot={slot} spool_id={spool_id} "
+                    f"was={stored!r} now={signature!r}",
+                    level="INFO",
+                )
+                self._set_helper(f"input_text.ams_slot_{slot}_spool_id", "0")
+                spool_id = 0
+            self._set_helper(sig_helper, signature[:255])
 
         if spool_id > 0:
             self._set_helper(
